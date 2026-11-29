@@ -1,4 +1,3 @@
-
 module player_state (
     input CLOCK_50,
     input resetn,
