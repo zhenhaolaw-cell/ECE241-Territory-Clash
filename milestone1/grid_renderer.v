@@ -1,6 +1,7 @@
 module grid_renderer (
     input CLOCK_50,
     input resetn,
+    input start,   //1
 
     output [8:0] x,
     output [7:0] y,
@@ -45,6 +46,15 @@ module grid_renderer (
             in_cell_x <= 4'd0;
             in_cell_y <= 4'd0;
 
+            drawing <= 1'b0;   //1
+            done <= 1'b0;
+        end
+        else if (start)   //1
+        begin
+            local_x <= 8'd0;
+            local_y <= 8'd0;
+            in_cell_x <= 4'd0;
+            in_cell_y <= 4'd0;
             drawing <= 1'b1;
             done <= 1'b0;
         end

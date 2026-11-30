@@ -75,9 +75,20 @@ module TerritoryClash (
     wire battle_done, commit_done, count_done, timer_done;
     wire picking_red, placing_red, game_over;
 
+    wire page_start, page_busy, page_done;   //1
+    wire [1:0] page_select;
+    wire fsm_text_start, text_start, text_busy, text_done;
+    wire grid_start;
+    wire grid_done, hl_busy;
+
     game_fsm controller (
         .CLOCK_50(CLOCK_50), .resetn(resetn),
         .map_clear_done(map_clear_done),
+        .start_pulse(confirm_pulse),   //1
+        .page_done(page_done), .text_done(text_done),
+        .grid_done(grid_done),
+        .page_start(page_start), .page_select(page_select),
+        .text_start(fsm_text_start), .grid_start(grid_start),
         .picking_red(picking_red), .selection_done(selection_done),
         .selection_enable(selection_enable), .load_players(load_players),
         .placing_red(placing_red), .placement_done(placement_done),
@@ -197,13 +208,27 @@ module TerritoryClash (
 
     wire selection_refresh;
     assign selection_refresh =
-        selection_enable && (confirm_pulse || sw_changed);
+        selection_enable && ((confirm_pulse && !picking_red) || sw_changed);   //1
+
+    // Selection page: remember a text redraw until the text renderer is free   //1
+    reg text_pending;
+    always @(posedge CLOCK_50 or negedge resetn) begin
+        if (!resetn)
+            text_pending <= 1'b0;
+        else if (selection_refresh)
+            text_pending <= 1'b1;
+        else if (text_start)
+            text_pending <= 1'b0;
+    end
+
+    assign text_start =   //1
+        fsm_text_start ||
+        (text_pending && !text_busy && selection_enable);
 
     // Full map refresh after placement or selection changes
     assign refresh_start =
         (fsm_refresh && !skip_place_refresh) ||
-        placement_write_enable ||
-        selection_refresh;
+        placement_write_enable;   //1
 
     // Prevent new refreshes from conflicting with map scans
     wire expansion_busy, battle_busy;
@@ -250,12 +275,20 @@ module TerritoryClash (
     // Keep the final placement write after the FSM changes state
     assign map_write_enable =
         placement_write_enable || access_write_enable;
-    assign map_write_address =
-        placement_write_enable ?
-        placement_write_address : access_write_address;
-    assign map_write_owner =
-        placement_write_enable ?
-        placement_write_owner : access_write_owner;
+    reg [7:0] map_write_address_r;   //1
+    reg [1:0] map_write_owner_r;
+    always @(*) begin
+        if (placement_write_enable) begin
+            map_write_address_r = placement_write_address;
+            map_write_owner_r = placement_write_owner;
+        end
+        else begin
+            map_write_address_r = access_write_address;
+            map_write_owner_r = access_write_owner;
+        end
+    end
+    assign map_write_address = map_write_address_r;
+    assign map_write_owner = map_write_owner_r;
 
     map_memory map_unit (
         .CLOCK_50(CLOCK_50), .resetn(resetn),
@@ -272,9 +305,14 @@ module TerritoryClash (
     wire [7:0] snapshot_read_address;
     wire [1:0] snapshot_read_owner;
 
-    assign snapshot_read_address =
-        (battle_start || battle_busy) ?
-        battle_snapshot_address : expansion_snapshot_address;
+    reg [7:0] snapshot_read_address_r;   //1
+    always @(*) begin
+        if (battle_start || battle_busy)
+            snapshot_read_address_r = battle_snapshot_address;
+        else
+            snapshot_read_address_r = expansion_snapshot_address;
+    end
+    assign snapshot_read_address = snapshot_read_address_r;
 
     snapshot_memory snapshot_unit (
         .CLOCK_50(CLOCK_50), .resetn(resetn),
@@ -410,7 +448,12 @@ module TerritoryClash (
     wire [7:0] grid_y, cell_y, hl_y, ui_y;
     wire [8:0] grid_color, cell_pixel_color, hl_color, ui_color;
     wire grid_write, cell_write, hl_write, ui_write;
-    wire grid_done, cell_busy, cell_done, hl_busy, ui_busy, ui_done;
+    wire [8:0] page_x, text_x, page_color, text_color;   //1
+    wire [7:0] page_y, text_y;
+    wire page_write, text_write;
+    wire [16:0] rom_address;
+    wire [8:0] rom_color;
+    wire cell_busy, cell_done, ui_busy, ui_done;
     wire ui_start, cell_start, drawing_ui;
     wire [3:0] cell_row, cell_col;
     wire [8:0] cell_color;
@@ -418,14 +461,21 @@ module TerritoryClash (
     // Draw the initial grid
     grid_renderer grid_unit (
         .CLOCK_50(CLOCK_50), .resetn(resetn),
+        .start(grid_start),   //1
         .x(grid_x), .y(grid_y), .color(grid_color),
         .write(grid_write), .done(grid_done)
     );
 
+    // Highlight only on the game screen (not on title/select/game over pages)   //1
+    wire game_screen;
+    assign game_screen =
+        (game_state == PLACE_BLUE) || (game_state == PLACE_RED) ||
+        (game_state == BATTLE);
+
     // Highlight the cell under the mouse
     highlight_renderer highlight_unit (
         .CLOCK_50(CLOCK_50), .resetn(resetn),
-        .enable(grid_done && !refresh_busy && !mouse_click),
+        .enable(grid_done && game_screen && !page_busy && !refresh_busy && !mouse_click),   //1
         .cell_busy(cell_busy),
         .cur_row(mouse_row), .cur_col(mouse_col),
         .x(hl_x), .y(hl_y), .color(hl_color),
@@ -478,6 +528,37 @@ module TerritoryClash (
         .write(ui_write), .ui_busy(ui_busy), .ui_done(ui_done)
     );
 
+    // Game background picture (copy of the VGA background MIF)   //1
+    background_rom background_unit (
+        .CLOCK_50(CLOCK_50),
+        .address(rom_address), .color(rom_color)
+    );
+
+    // Paint a whole 320x240 page   //1
+    page_renderer page_unit (
+        .CLOCK_50(CLOCK_50), .resetn(resetn),
+        .page_start(page_start), .page_select(page_select),
+        .rom_color(rom_color), .rom_address(rom_address),
+        .x(page_x), .y(page_y), .color(page_color),
+        .write(page_write), .page_busy(page_busy), .page_done(page_done)
+    );
+
+    // Big text on the title / select / game over pages   //1
+    page_text_renderer page_text_unit (
+        .CLOCK_50(CLOCK_50), .resetn(resetn),
+        .text_start(text_start), .page_select(page_select),
+        .picking_red(picking_red),
+        .preview_character_id(preview_character_id),
+        .preview_armour(preview_armour),
+        .preview_speed(preview_speed),
+        .preview_probability(preview_probability),
+        .winner(winner),
+        .blue_count(blue_count), .red_count(red_count),
+        .turn_count(turn_count),
+        .x(text_x), .y(text_y), .color(text_color),
+        .write(text_write), .text_busy(text_busy), .text_done(text_done)
+    );
+
     // Select which renderer writes to VGA
     reg [8:0] draw_x, draw_color;
     reg [7:0] draw_y;
@@ -489,7 +570,19 @@ module TerritoryClash (
         draw_color = COLOR_EMPTY;
         draw_write = 1'b0;
 
-        if (!grid_done) begin
+        if (page_busy) begin   //1
+            draw_x = page_x;
+            draw_y = page_y;
+            draw_color = page_color;
+            draw_write = page_write;
+        end
+        else if (text_busy) begin
+            draw_x = text_x;
+            draw_y = text_y;
+            draw_color = text_color;
+            draw_write = text_write;
+        end
+        else if (!grid_done) begin
             draw_x = grid_x;
             draw_y = grid_y;
             draw_color = grid_color;

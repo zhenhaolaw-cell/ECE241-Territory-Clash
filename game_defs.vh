@@ -9,6 +9,12 @@ localparam PLACE_BLUE  = 4'd3;
 localparam PLACE_RED   = 4'd4;
 localparam BATTLE      = 4'd5;
 localparam GAME_OVER   = 4'd6;
+localparam TITLE       = 4'd7;   //1
+
+localparam PAGE_TITLE  = 2'd0;   //1
+localparam PAGE_SELECT = 2'd1;
+localparam PAGE_GAME   = 2'd2;
+localparam PAGE_OVER   = 2'd3;
 
 localparam WIN_NONE = 2'b00;
 localparam WIN_BLUE = 2'b01;

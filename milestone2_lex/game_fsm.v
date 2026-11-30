@@ -5,6 +5,15 @@ module game_fsm (
     // Map initialization
     input map_clear_done,
 
+    input start_pulse,   //1
+    input page_done,
+    input text_done,
+    input grid_done,
+    output reg page_start,
+    output reg [1:0] page_select,
+    output reg text_start,
+    output reg grid_start,
+
     // Character selection
     input picking_red,
     input selection_done,
@@ -64,33 +73,50 @@ module game_fsm (
     localparam TIMER          = 4'd12;
     localparam OVER_DRAW      = 4'd13;
     localparam OVER           = 4'd14;
+    localparam TITLE_DRAW     = 5'd15;   //1
+    localparam TITLE_TEXT     = 5'd16;
+    localparam TITLE_WAIT     = 5'd17;
+    localparam SELECT_DRAW    = 5'd18;
+    localparam SELECT_TEXT    = 5'd19;
+    localparam GAME_DRAW      = 5'd20;
+    localparam GRID_DRAW      = 5'd21;
+    localparam OVER_HOLD      = 5'd22;
+    localparam OVER_PAGE      = 5'd23;
+    localparam OVER_TEXT      = 5'd24;
 
-    reg [3:0] state;
+    localparam OVER_HOLD_TICKS = 3'd6;
+
+    reg [4:0] state;   //1
+    reg [2:0] hold_count;
 
     // Enable selection and placement in their states
     assign selection_enable = (state == SELECT);
     assign placement_enable = (state == PLACE);
 
     // Send the current game phase to other modules
-    always @(*) begin
+    always @(*) begin   //1
         if (state == WAIT_MAP_CLEAR)
             game_state = INIT;
 
-        else if (state == SELECT) begin
+        else if (state == TITLE_DRAW || state == TITLE_TEXT || state == TITLE_WAIT)
+            game_state = TITLE;
+
+        else if (state == SELECT || state == SELECT_DRAW || state == SELECT_TEXT) begin
             if (picking_red)
                 game_state = SELECT_RED;
             else
                 game_state = SELECT_BLUE;
         end
 
-        else if (state == PLACE) begin
+        else if (state == PLACE || state == GAME_DRAW || state == GRID_DRAW) begin
             if (placing_red)
                 game_state = PLACE_RED;
             else
                 game_state = PLACE_BLUE;
         end
 
-        else if (state == OVER_DRAW || state == OVER)
+        else if (state == OVER_DRAW || state == OVER || state == OVER_HOLD ||
+                 state == OVER_PAGE || state == OVER_TEXT)
             game_state = GAME_OVER;
 
         else
@@ -98,10 +124,15 @@ module game_fsm (
     end
 
     // Control game states and generate start pulses
-    always @(posedge CLOCK_50 or negedge resetn) begin
+    always @(posedge CLOCK_50 or negedge resetn) begin   //1
         if (!resetn) begin
             state <= WAIT_MAP_CLEAR;
             turn_count <= 8'd1;
+            hold_count <= 3'd0;
+            page_select <= PAGE_TITLE;
+            page_start <= 1'b0;
+            text_start <= 1'b0;
+            grid_start <= 1'b0;
 
             load_players <= 1'b0;
             request_clear_start <= 1'b0;
@@ -118,6 +149,9 @@ module game_fsm (
         else begin
 
             // Start signals last for one clock cycle
+            page_start <= 1'b0;
+            text_start <= 1'b0;
+            grid_start <= 1'b0;
             load_players <= 1'b0;
             request_clear_start <= 1'b0;
             snapshot_start <= 1'b0;
@@ -133,17 +167,65 @@ module game_fsm (
             case (state)
 
                 // Wait for map initialization
-                WAIT_MAP_CLEAR: begin
+                WAIT_MAP_CLEAR: begin   //1
                     if (map_clear_done) begin
-                        refresh_start <= 1'b1;
-                        state <= SELECT;
+                        page_select <= PAGE_TITLE;
+                        page_start <= 1'b1;
+                        state <= TITLE_DRAW;
                     end
                 end
 
+                TITLE_DRAW: begin   //1
+                    if (page_done) begin
+                        text_start <= 1'b1;
+                        state <= TITLE_TEXT;
+                    end
+                end
+
+                TITLE_TEXT: begin   //1
+                    if (text_done)
+                        state <= TITLE_WAIT;
+                end
+
+                TITLE_WAIT: begin   //1
+                    if (start_pulse) begin
+                        page_select <= PAGE_SELECT;
+                        page_start <= 1'b1;
+                        state <= SELECT_DRAW;
+                    end
+                end
+
+                SELECT_DRAW: begin   //1
+                    if (page_done) begin
+                        text_start <= 1'b1;
+                        state <= SELECT_TEXT;
+                    end
+                end
+
+                SELECT_TEXT: begin   //1
+                    if (text_done)
+                        state <= SELECT;
+                end
+
                 // Select Blue and Red characters
-                SELECT: begin
+                SELECT: begin   //1
                     if (selection_done) begin
                         load_players <= 1'b1;
+                        page_select <= PAGE_GAME;
+                        page_start <= 1'b1;
+                        state <= GAME_DRAW;
+                    end
+                end
+
+                GAME_DRAW: begin   //1
+                    if (page_done) begin
+                        grid_start <= 1'b1;
+                        state <= GRID_DRAW;
+                    end
+                end
+
+                GRID_DRAW: begin   //1
+                    if (grid_done) begin
                         refresh_start <= 1'b1;
                         state <= PLACE;
                     end
@@ -250,8 +332,37 @@ module game_fsm (
                 end
 
                 // Wait for the final game-over screen
-                OVER_DRAW: begin
-                    if (refresh_done)
+                OVER_DRAW: begin   //1
+                    if (refresh_done) begin
+                        hold_count <= 3'd0;
+                        timer_start <= 1'b1;
+                        state <= OVER_HOLD;
+                    end
+                end
+
+                OVER_HOLD: begin   //1
+                    if (timer_done) begin
+                        if (hold_count == OVER_HOLD_TICKS - 1'b1) begin
+                            page_select <= PAGE_OVER;
+                            page_start <= 1'b1;
+                            state <= OVER_PAGE;
+                        end
+                        else begin
+                            hold_count <= hold_count + 1'b1;
+                            timer_start <= 1'b1;
+                        end
+                    end
+                end
+
+                OVER_PAGE: begin   //1
+                    if (page_done) begin
+                        text_start <= 1'b1;
+                        state <= OVER_TEXT;
+                    end
+                end
+
+                OVER_TEXT: begin   //1
+                    if (text_done)
                         state <= OVER;
                 end
 
