@@ -515,7 +515,7 @@ module TerritoryClash (
     );
 
     // Draw character selection and game information
-    ui_renderer #(.TEXT_X(9'd96), .TEXT_Y(8'd216)) ui_unit (
+    ui_renderer #(.TEXT_X(9'd96), .TEXT_Y(8'd221)) ui_unit (
         .CLOCK_50(CLOCK_50), .resetn(resetn),
         .ui_start(ui_start), .game_state(game_state),
         .preview_character_id(preview_character_id),

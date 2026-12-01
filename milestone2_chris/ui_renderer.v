@@ -110,7 +110,7 @@ module ui_renderer #(
 
     always @(*) begin
         if (pixel_on) color = COLOR_WHITE;     // text colour
-        else          color = COLOR_EMPTY;     // background
+        else          color = 9'b000_001_010;  // background   //1 same navy as the bottom bar
     end
 
     // ---------- 6) screen position ----------
@@ -133,7 +133,7 @@ module ui_renderer #(
                     ui_busy     <= 1;
                 end
             end
-            else if (pixel_count == 11'd2047) begin    // last pixel
+            else if (pixel_count == 11'd1023) begin    // last pixel   //1 only line 0 (16 chars x 64 px)
                 ui_busy <= 0;
                 ui_done <= 1;
             end
