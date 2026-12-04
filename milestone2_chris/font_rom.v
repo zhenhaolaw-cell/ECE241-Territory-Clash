@@ -1,13 +1,13 @@
 module font_rom (
-    input [7:0] character_code,   // ASCII: 'A' = 8'h41, '0' = 8'h30, ' ' = 8'h20
-    input [2:0] font_row,         // 0 = top
-    input [2:0] font_col,         // 0 = left
+    input [7:0] character_code, // this should all be in hex
+    input [2:0] font_row, // 0 = top
+    input [2:0] font_col, // 0 = left
     output pixel_on
 );
-    reg [63:0] glyph;     // whole 8x8 picture, row 0 in the top byte
+    reg [63:0] glyph; // whole 8x8 picture, row 0 in the top byte
     reg [7:0]  row_bits;  // the one row we want
 
-    // 1) pick the picture for this character
+    // character picks
     always @(*) begin
         case (character_code)   //1
             8'h41: glyph = 64'h3C66667E66666600;   // A

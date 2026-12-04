@@ -1,30 +1,3 @@
-// ============================================================================
-// mouse_cursor.v  -  Territory Clash (ECE 241 term project)
-// Author: Chris Zhou
-//
-// PURPOSE
-//   Turns the bytes coming out of the course PS2_Controller (mouse mode) into
-//   a cursor cell position (row, col 0-15) and a one-clock "click" pulse.
-//
-// INPUT FROM PS2_Controller (provided IP, INITIALIZE_MOUSE = 1)
-//   received_data[7:0] : last byte received from the mouse
-//   received_data_en   : 1 for ONE clock when a new byte arrives
-//
-// MOUSE PACKET = 3 bytes, one at a time
-//   Byte 0 : bit7 Y ovf | bit6 X ovf | bit5 Y sign | bit4 X sign |
-//            bit3 ALWAYS 1 | bit2 middle | bit1 right | bit0 left
-//   Byte 1 : X movement (low 8 bits)       dx = {X sign, byte1}  (9-bit 2's comp)
-//   Byte 2 : Y movement (low 8 bits)       dy = {Y sign, byte2}  (9-bit 2's comp)
-//   NOTE: after reset the mouse answers the enable command with FA (ack).
-//         FA is NOT part of a packet -> ignore it when waiting for byte 0.
-//   NOTE: mouse +Y = moving UP, but screen rows grow DOWN -> subtract dy.
-//
-// CURSOR POSITION
-//   pos_x, pos_y are 8-bit (0-255) "fine" positions, clamped at 0 and 255.
-//   cell = top 4 bits:  cur_col = pos_x[7:4],  cur_row = pos_y[7:4]
-//   (16 mouse counts per cell, about 4 mm of mouse movement)
-// ============================================================================
-
 module mouse_cursor (
     input CLOCK_50,
     input resetn,            // active-low (KEY[0])

@@ -1,15 +1,15 @@
 module character_selection (
     input CLOCK_50,
     input resetn,
-    input selection_enable,            // 1 while game_fsm is in SELECT_BLUE/SELECT_RED
-    input confirm_pulse,               // 1-clock pulse when KEY is pressed
+    input selection_enable, // 1 while game_fsm is in SELECT_BLUE/SELECT_RED
+    input confirm_pulse,   // 1 clock pulse when KEY is pressed
     input [3:0] switch_character_id,   // SW[3:0]
 
     output reg [3:0] blue_character_id,
     output reg [3:0] red_character_id,
     output [3:0] preview_character_id, // what SW shows right now (for the UI)
-    output reg picking_red,            // 0 = blue's turn, 1 = red's turn
-    output reg selection_done          // 1-clock pulse after red confirms
+    output reg picking_red, // 0 = blue's turn, 1 = red's turn
+    output reg selection_done// 1-clock pulse after red confirms
 );
 
     // The UI always previews whatever the switches show

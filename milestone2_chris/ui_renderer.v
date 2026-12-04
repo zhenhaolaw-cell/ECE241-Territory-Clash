@@ -23,13 +23,13 @@ module ui_renderer #(
 );
     `include "game_defs.vh"
 
-    // ---------- 1) counter split ----------
+    // counter def
     reg  [10:0] pixel_count;
     wire [4:0]  char_index = pixel_count[10:6];
     wire [2:0]  font_row   = pixel_count[5:3];
     wire [2:0]  font_col   = pixel_count[2:0];
 
-    // ---------- 2) decimal digits of numbers ----------
+    // convert to decimal so easier for caculation
     wire [3:0] id_t   = preview_character_id / 10; 
     wire [3:0] id_o   = preview_character_id % 10;
     wire [3:0] arm_h  = preview_armour / 100;
@@ -40,11 +40,11 @@ module ui_renderer #(
     wire [3:0] turn_o = turn_count % 10;
     //
 
-    // ---------- 3) the text for each screen (exactly 16 chars per line!) ----------
+    // exactly 16 chars per line
     reg [127:0] line0, line1;
     always @(*) begin
-        line0 = "                ";   // 16 spaces = default
-        line1 = "                ";
+        line0 = "                "; // defalt 
+        line1 = "                "; // 16 spaces
         case (game_state)
             SELECT_BLUE: begin
                 line0 = {"BLUE PICK ID ", 4'h3, id_t, 4'h3, id_o, " "};               // 13+2+1 = 16
@@ -71,7 +71,7 @@ module ui_renderer #(
         endcase
     end
 
-    // ---------- 4) pick this character's code ----------
+    // picking code and fon for the character
     reg [127:0] cur_line;
     reg [7:0]   character_code;
     always @(*) begin
@@ -99,7 +99,7 @@ module ui_renderer #(
         endcase
     end
 
-    // ---------- 5) font lookup + colour ----------
+    // font lookup and the colour
     wire pixel_on;
     font_rom font (
         .character_code(character_code),
@@ -109,16 +109,16 @@ module ui_renderer #(
     );
 
     always @(*) begin
-        if (pixel_on) color = COLOR_WHITE;     // text colour
-        else          color = COLOR_EMPTY;     // background
+        if (pixel_on) color = COLOR_WHITE; // text colour
+        else          color = COLOR_EMPTY; // background
     end
 
-    // ---------- 6) screen position ----------
-    assign x = TEXT_X + {char_index[3:0], font_col};             // pos*8 + col
-    assign y = TEXT_Y + {char_index[4], 1'b0, font_row};         // line*16 + row
+    // screen position
+    assign x = TEXT_X + {char_index[3:0], font_col}; // pos*8 + col
+    assign y = TEXT_Y + {char_index[4], 1'b0, font_row}; // line*16 + row
     assign write = ui_busy;
 
-    // ---------- 7) start / busy / done ----------
+    // signals to the mux chain
     always @(posedge CLOCK_50 or negedge resetn) begin
         if (!resetn) begin
             pixel_count <= 11'd0;
@@ -133,7 +133,7 @@ module ui_renderer #(
                     ui_busy     <= 1;
                 end
             end
-            else if (pixel_count == 11'd2047) begin    // last pixel
+            else if (pixel_count == 11'd2047) begin // last pixel
                 ui_busy <= 0;
                 ui_done <= 1;
             end

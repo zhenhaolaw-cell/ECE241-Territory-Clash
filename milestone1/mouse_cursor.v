@@ -1,57 +1,30 @@
-// ============================================================================
-// mouse_cursor.v  -  Territory Clash (ECE 241 term project)
-// Author: Chris Zhou
-//
-// PURPOSE
-//   Turns the bytes coming out of the course PS2_Controller (mouse mode) into
-//   a cursor cell position (row, col 0-15) and a one-clock "click" pulse.
-//
-// INPUT FROM PS2_Controller (provided IP, INITIALIZE_MOUSE = 1)
-//   received_data[7:0] : last byte received from the mouse
-//   received_data_en   : 1 for ONE clock when a new byte arrives
-//
-// MOUSE PACKET = 3 bytes, one at a time
-//   Byte 0 : bit7 Y ovf | bit6 X ovf | bit5 Y sign | bit4 X sign |
-//            bit3 ALWAYS 1 | bit2 middle | bit1 right | bit0 left
-//   Byte 1 : X movement (low 8 bits)       dx = {X sign, byte1}  (9-bit 2's comp)
-//   Byte 2 : Y movement (low 8 bits)       dy = {Y sign, byte2}  (9-bit 2's comp)
-//   NOTE: after reset the mouse answers the enable command with FA (ack).
-//         FA is NOT part of a packet -> ignore it when waiting for byte 0.
-//   NOTE: mouse +Y = moving UP, but screen rows grow DOWN -> subtract dy.
-//
-// CURSOR POSITION
-//   pos_x, pos_y are 8-bit (0-255) "fine" positions, clamped at 0 and 255.
-//   cell = top 4 bits:  cur_col = pos_x[7:4],  cur_row = pos_y[7:4]
-//   (16 mouse counts per cell, about 4 mm of mouse movement)
-// ============================================================================
-
 module mouse_cursor (
     input CLOCK_50,
-    input resetn,            // active-low (KEY[0])
+    input resetn, // active low
 
-    input [7:0] received_data,     // from PS2_Controller
+    input [7:0] received_data,  // from PS2_Controller
     input received_data_en,  // from PS2_Controller
 
-    output [3:0] cur_row,           // cursor cell row,    0-15
-    output [3:0] cur_col,           // cursor cell column, 0-15
-    output reg click,             // 1 for one clock on left-button press
-    output reg packet_ready       // 1 for one clock after byte 2 (handy for testing)
+    output [3:0] cur_row,
+    output [3:0] cur_col,
+    output reg click,
+    output reg packet_ready // to check the package cycle add for debug
 );
 
-    reg  [1:0] byte_count; // which byte we expect next: 0, 1, 2
+    reg  [1:0] byte_count; // which byte we expect next: 0, 1, 2 all for package assmebler
     reg  [7:0] byte0, byte1; // saved bytes 0 and 1
     reg  [7:0] byte2; // saved byte 2
 
     wire signed [8:0] dx; // X movement 9-bit two's complement
-    wire signed [8:0] dy; // Y movement 9-bit two's complement
+    wire signed [8:0] dy;
 
-    reg  [7:0] pos_x; // fine position, 0-255
-    reg  [7:0] pos_y; // fine position, 0-255
+    reg  [7:0] pos_x; // 0-255 percise position
+    reg  [7:0] pos_y;
 
-    reg left_prev; // left button from the previous packet
+    reg left_prev; 
 
 
-    // 1) Packet assembler
+    // section 1: Packet assembler
 
     always @(posedge CLOCK_50) begin
     if (!resetn)
@@ -90,12 +63,12 @@ module mouse_cursor (
     end
     end
 
-    // 2) Movement values
+    // section 2 Movement values
 
     assign dx = {byte0[4], byte1};
     assign dy = {byte0[5], byte2};
 
-    // 3) Position update with clamping (only when packet_ready)
+    // section 3 Position update with clamping (only when packet_ready)
 
     wire [10:0] wide_x; //x
     assign wide_x[7:0]  = pos_x;
@@ -146,7 +119,7 @@ module mouse_cursor (
     end
     end
 
-    // 4) Cell outputs and Clicking
+    // section 4 Cell outputs and Clicking
     assign cur_col = pos_x[7:4];
     assign cur_row = pos_y[7:4];
 
